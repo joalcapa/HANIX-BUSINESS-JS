@@ -3,8 +3,8 @@
   "publishConfig": {
     "access": "public"
   },
-  "version": "0.1.0",
-  "description": "SDK oficial de Node.js para la Hanix Business API (órdenes de pago con autenticación HMAC)",
+  "version": "0.2.0",
+  "description": "SDK oficial de Node.js para la Hanix Business API (órdenes de pago y métodos PSP con autenticación HMAC)",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.1.2",
