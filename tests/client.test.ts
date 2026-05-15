@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  HanixBusinessClient,
+  HANIX_BUSINESS_API_BASE_URL,
+} from '../src/client.js';
+import { HanixBusinessError } from '../src/errors.js';
+import { signBusinessPayload } from '../src/auth/hmac.js';
+import {
+  API_KEY,
+  asFetch,
+  BASE_URL,
+  createFetchMock,
+  jsonResponse,
+  MERCHANT_ID,
+} from './helpers.js';
+
+function clientWith(fetchMock: ReturnType<typeof createFetchMock>) {
+  return new HanixBusinessClient({
+    merchantId: MERCHANT_ID,
+    apiKey: API_KEY,
+    fetch: asFetch(fetchMock),
+  });
+}
+
+describe('HanixBusinessClient configuración', () => {
+  it('expone la URL base fija de producción', () => {
+    assert.equal(
+      HANIX_BUSINESS_API_BASE_URL,
+      'https://api.hanix.io/api/v1',
+    );
+  });
+
+  it('recorta espacios del merchantId', () => {
+    const fetchMock = createFetchMock(() => jsonResponse({ items: [] }));
+    const client = new HanixBusinessClient({
+      merchantId: `  ${MERCHANT_ID}  `,
+      apiKey: API_KEY,
+      fetch: asFetch(fetchMock),
+    });
+    void client.listPaymentOrders();
+    const headers = fetchMock.mock.calls[0]!.arguments[1]!
+      .headers as Record<string, string>;
+    assert.equal(headers['business-merchant-id'], MERCHANT_ID);
+  });
+
+  it('rechaza merchantId inválido al construir', () => {
+    assert.throws(
+      () =>
+        new HanixBusinessClient({
+          merchantId: 'no-uuid',
+          apiKey: API_KEY,
+        }),
+      /UUID válido/,
+    );
+  });
+
+  it('rechaza apiKey inválida al construir', () => {
+    assert.throws(
+      () =>
+        new HanixBusinessClient({
+          merchantId: MERCHANT_ID,
+          apiKey: 'corta',
+        }),
+      /apiKey inválida/,
+    );
+  });
+});
+
+describe('HanixBusinessClient.createPaymentOrder', () => {
+  it('POST con cuerpo estable y cabeceras HMAC', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ id: 'order-1', status: 'pending' }, 201),
+    );
+    const client = clientWith(fetchMock);
+
+    await client.createPaymentOrder({
+      merchant_reference: 'ref-42',
+      amount_in_cents: 5000,
+      currency_id: '00000000-0000-4000-8000-000000000001',
+      country_id: '00000000-0000-4000-8000-000000000002',
+      description: 'Test',
+      metadata: { sku: 'x' },
+    });
+
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(url, `${BASE_URL}/business/payment-orders`);
+    assert.equal(init.method, 'POST');
+    const headers = init.headers as Record<string, string>;
+    assert.equal(headers['Content-Type'], 'application/json');
+    const body = init.body as string;
+    assert.match(body, /"merchant_reference":"ref-42"/);
+    assert.equal(
+      headers['business-signature'],
+      signBusinessPayload(
+        API_KEY,
+        headers['business-timestamp']!,
+        body,
+      ),
+    );
+  });
+});
+
+describe('HanixBusinessClient.listPaymentOrders', () => {
+  it('GET con filtros en query', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({
+        items: [],
+        pagination: { page: 1, limit: 20, total: 0, total_pages: 0 },
+      }),
+    );
+    const client = clientWith(fetchMock);
+
+    await client.listPaymentOrders({
+      status: 'pending',
+      page: 1,
+      limit: 20,
+      sort: 'created_at_desc',
+    });
+
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'GET');
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, '/api/v1/business/payment-orders');
+    assert.equal(parsed.searchParams.get('status'), 'pending');
+    assert.equal(parsed.searchParams.get('sort'), 'created_at_desc');
+  });
+
+  it('acepta params vacíos por defecto', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({
+        items: [],
+        pagination: { page: 1, limit: 20, total: 0, total_pages: 0 },
+      }),
+    );
+    await clientWith(fetchMock).listPaymentOrders();
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    assert.equal(new URL(url).search, '');
+  });
+});
+
+describe('HanixBusinessClient.getPaymentOrder', () => {
+  it('codifica caracteres especiales en el id', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ id: 'a/b', status: 'pending' }),
+    );
+    await clientWith(fetchMock).getPaymentOrder('orden/con espacio');
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    assert.equal(
+      new URL(url).pathname,
+      '/api/v1/business/payment-orders/orden%2Fcon%20espacio',
+    );
+  });
+
+  it('propaga HanixBusinessError en 404', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ message: 'No encontrada' }, 404),
+    );
+    await assert.rejects(
+      () => clientWith(fetchMock).getPaymentOrder('missing'),
+      (error: unknown) => {
+        assert.ok(error instanceof HanixBusinessError);
+        assert.equal(error.status, 404);
+        assert.equal(error.message, 'No encontrada');
+        return true;
+      },
+    );
+  });
+});
+
+describe('HanixBusinessClient.listPaymentOrderAttempts', () => {
+  it('GET en ruta /:id/attempts con query de estado', async () => {
+    const orderId = '00000000-0000-4000-8000-000000000099';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({
+        items: [],
+        pagination: { page: 1, limit: 10, total: 0, total_pages: 0 },
+      }),
+    );
+
+    await clientWith(fetchMock).listPaymentOrderAttempts(orderId, {
+      status: 'succeeded',
+      limit: 10,
+    });
+
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    const parsed = new URL(url);
+    assert.equal(
+      parsed.pathname,
+      `/api/v1/business/payment-orders/${orderId}/attempts`,
+    );
+    assert.equal(parsed.searchParams.get('status'), 'succeeded');
+    assert.equal(parsed.searchParams.get('limit'), '10');
+  });
+});
+
+describe('HanixBusinessClient opciones avanzadas', () => {
+  it('propaga userAgent y timeoutMs a signedRequest', async () => {
+    const fetchMock = createFetchMock(() => jsonResponse(null));
+    const client = new HanixBusinessClient({
+      merchantId: MERCHANT_ID,
+      apiKey: API_KEY,
+      fetch: asFetch(fetchMock),
+      userAgent: 'integracion/2.0',
+      timeoutMs: 60_000,
+    });
+    await client.listPaymentOrders();
+    const headers = fetchMock.mock.calls[0]!.arguments[1]!
+      .headers as Record<string, string>;
+    assert.equal(headers['User-Agent'], 'integracion/2.0');
+    const signal = fetchMock.mock.calls[0]!.arguments[1]!.signal;
+    assert.ok(signal);
+  });
+});

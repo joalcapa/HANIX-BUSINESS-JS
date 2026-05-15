@@ -1,0 +1,24 @@
+# Paquete aislado del monorepo Hanix (ignore-workspace en .npmrc).
+# Política de cadena de suministro — alineada con el repo raíz.
+
+# No resolver versiones publicadas hace menos de 7 días (10080 min).
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+
+# Falla si una versión pierde señales de confianza respecto a releases anteriores.
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 129600
+
+blockExoticSubdeps: true
+strictDepBuilds: true
+verifyStoreIntegrity: true
+
+registries:
+  default: https://registry.npmjs.org/
+
+allowBuilds:
+  esbuild: set this to true or false
+
+# Sin scripts de instalación: el SDK no usa paquetes con postinstall nativos.
+# Si en el futuro hiciera falta uno, añadirlo aquí de forma explícita (como en el repo raíz).
