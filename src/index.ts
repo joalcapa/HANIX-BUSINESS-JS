@@ -30,3 +30,7 @@ export type {
   PaymentOrder,
   PaymentOrderStatus,
 } from './types/payment-order.js';
+export type {
+  MerchantPspGroup,
+  MerchantPspMethod,
+} from './types/merchant-payment-settings.js';

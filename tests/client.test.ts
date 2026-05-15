@@ -174,6 +174,52 @@ describe('HanixBusinessClient.getPaymentOrder', () => {
   });
 });
 
+describe('HanixBusinessClient.listMerchantPspMethods', () => {
+  it('GET en /business/merchant-payment-settings/psp-methods con firma sobre cuerpo vacío', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse([
+        {
+          pspId: '00000000-0000-4000-8000-000000000010',
+          pspName: 'Stripe',
+          credentials: null,
+          methods: [
+            {
+              id: '00000000-0000-4000-8000-000000000011',
+              pspMethodId: '00000000-0000-4000-8000-000000000012',
+              paymentMethodName: 'card',
+              countryId: '00000000-0000-4000-8000-000000000002',
+              countryIsoCode: 'CO',
+              currencyId: '00000000-0000-4000-8000-000000000001',
+              currencyIsoCode: 'COP',
+              isActive: true,
+            },
+          ],
+        },
+      ]),
+    );
+
+    const result = await clientWith(fetchMock).listMerchantPspMethods();
+
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'GET');
+    assert.equal(
+      new URL(url).pathname,
+      '/api/v1/business/merchant-payment-settings/psp-methods',
+    );
+    const headers = init.headers as Record<string, string>;
+    assert.equal(
+      headers['business-signature'],
+      signBusinessPayload(API_KEY, headers['business-timestamp']!, ''),
+    );
+    assert.equal(result.length, 1);
+    assert.equal(result[0]!.methods[0]!.countryId, '00000000-0000-4000-8000-000000000002');
+    assert.equal(result[0]!.methods[0]!.currencyId, '00000000-0000-4000-8000-000000000001');
+  });
+});
+
 describe('HanixBusinessClient.listPaymentOrderAttempts', () => {
   it('GET en ruta /:id/attempts con query de estado', async () => {
     const orderId = '00000000-0000-4000-8000-000000000099';

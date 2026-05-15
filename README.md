@@ -80,6 +80,12 @@ Lista intentos de pago de una orden (`GET /business/payment-orders/:id/attempts`
 
 Filtros opcionales: `status` (`initiated`, `processing`, `succeeded`, `failed`, `expired`, `abandoned`), `page`, `limit`, `sort`.
 
+### `listMerchantPspMethods()`
+
+Lista métodos PSP del comercio agrupados por PSP (`GET /business/merchant-payment-settings/psp-methods`).
+
+Devuelve un array de `MerchantPspGroup` con `pspId`, `pspName`, `methods` (cada uno con `pspMethodId`, `countryId`, `currencyId`, códigos ISO, `isActive`) y `credentials` descifradas por PSP, o `null`.
+
 ## Autenticación
 
 Cada solicitud lleva estas cabeceras (generadas por el SDK):

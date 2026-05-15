@@ -9,6 +9,7 @@ import type {
   PaymentAttempt,
   PaymentOrder,
 } from './types/payment-order.js';
+import type { MerchantPspGroup } from './types/merchant-payment-settings.js';
 import type {
   CreatePaymentOrderInput,
   ListPaymentOrderAttemptsParams,
@@ -16,6 +17,8 @@ import type {
 } from './types/requests.js';
 
 const PAYMENT_ORDERS_PATH = '/business/payment-orders';
+const MERCHANT_PAYMENT_SETTINGS_PSP_METHODS_PATH =
+  '/business/merchant-payment-settings/psp-methods';
 
 /** URL base de la Hanix Business API (mismo valor que `merchants_business_api_url`). */
 export const HANIX_BUSINESS_API_BASE_URL =
@@ -83,6 +86,17 @@ export class HanixBusinessClient {
     return this.request<PaymentOrder>(
       'GET',
       `${PAYMENT_ORDERS_PATH}/${encodeURIComponent(paymentOrderId)}`,
+    );
+  }
+
+  /**
+   * Lista métodos PSP del comercio agrupados por PSP
+   * (`GET /business/merchant-payment-settings/psp-methods`).
+   */
+  listMerchantPspMethods(): Promise<MerchantPspGroup[]> {
+    return this.request<MerchantPspGroup[]>(
+      'GET',
+      MERCHANT_PAYMENT_SETTINGS_PSP_METHODS_PATH,
     );
   }
 
