@@ -1,24 +1,26 @@
 # @hanix.io/business
 
-SDK oficial de Node.js para la **Hanix Business API**: órdenes de pago con autenticación HMAC-SHA256.
+SDK oficial de Node.js para la **Hanix Business API**: crear y consultar órdenes de pago con autenticación HMAC-SHA256.
 
 ## Instalación
 
 ```bash
 npm install @hanix.io/business
-# o
+```
+
+```bash
 pnpm add @hanix.io/business
 ```
 
 ## Requisitos
 
-- Node.js 22.12+
-- `apiKey` del comercio (secreto HMAC; no se envía en las solicitudes)
-- `merchantId` (UUID del comercio)
+- Node.js 22.12 o superior
+- **merchantId**: UUID del comercio (cabecera `business-merchant-id`)
+- **apiKey**: secreto HMAC del comercio (no se envía en la red; solo firma las solicitudes). Obtén ambos en el panel Hanix o en `GET /merchants/me` con tu sesión merchant.
 
-El SDK usa por defecto `https://api.hanix.io/api/v1` (mismo endpoint que `merchants_business_api_url`).
+El SDK apunta por defecto a `https://api.hanix.io/api/v1`.
 
-## Uso
+## Inicio rápido
 
 ```typescript
 import { HanixBusinessClient } from '@hanix.io/business';
@@ -38,27 +40,57 @@ const order = await client.createPaymentOrder({
 });
 
 console.log(order.payment_url);
-
-const listed = await client.listPaymentOrders({
-  status: 'pending',
-  page: 1,
-  limit: 20,
-});
-
-const one = await client.getPaymentOrder(order.id);
-
-const attempts = await client.listPaymentOrderAttempts(order.id, {
-  status: 'succeeded',
-});
 ```
 
-## Seguridad
+## API del cliente
 
-- La firma se calcula como `HMAC-SHA256(apiKey, timestamp + rawBody)` en hexadecimal, igual que el servidor Hanix.
-- El cuerpo JSON se serializa con **claves ordenadas** (`stableStringify`) para que la firma coincida con los bytes enviados.
-- Las solicitudes van siempre a `https://api.hanix.io/api/v1`.
-- La `apiKey` no aparece en cabeceras, logs del SDK ni mensajes de error.
-- Usa variables de entorno o un gestor de secretos; nunca commits la clave.
+### `new HanixBusinessClient(options)`
+
+| Opción | Obligatorio | Descripción |
+|--------|-------------|-------------|
+| `merchantId` | Sí | UUID del comercio |
+| `apiKey` | Sí | Clave API (secreto HMAC) |
+| `timeoutMs` | No | Tiempo máximo por solicitud (default: 30000) |
+| `fetch` | No | Implementación de `fetch` (tests o entornos custom) |
+| `userAgent` | No | Cabecera `User-Agent` (default: `@hanix.io/business`) |
+
+### `createPaymentOrder(input)`
+
+Crea una orden de pago (`POST /business/payment-orders`).
+
+Campos obligatorios: `merchant_reference`, `amount_in_cents`, `currency_id`, `country_id`.
+
+Opcionales: `description`, `customer_email`, `success_url`, `cancel_url`, `expires_at`, `metadata`.
+
+Devuelve una `PaymentOrder` con `payment_url`, `public_token`, `status`, etc.
+
+### `listPaymentOrders(params?)`
+
+Lista órdenes del comercio (`GET /business/payment-orders`).
+
+Filtros opcionales: `status`, `merchant_reference`, `currency_id`, `country_id`, `created_from`, `created_to`, `expires_from`, `expires_to`, `page`, `limit`, `sort` (`created_at_asc` \| `created_at_desc`).
+
+### `getPaymentOrder(paymentOrderId)`
+
+Obtiene una orden por id (`GET /business/payment-orders/:id`).
+
+### `listPaymentOrderAttempts(paymentOrderId, params?)`
+
+Lista intentos de pago de una orden (`GET /business/payment-orders/:id/attempts`).
+
+Filtros opcionales: `status` (`initiated`, `processing`, `succeeded`, `failed`, `expired`, `abandoned`), `page`, `limit`, `sort`.
+
+## Autenticación
+
+Cada solicitud lleva estas cabeceras (generadas por el SDK):
+
+| Cabecera | Descripción |
+|----------|-------------|
+| `business-merchant-id` | UUID del comercio |
+| `business-timestamp` | Unix en segundos |
+| `business-signature` | `HMAC-SHA256(apiKey, timestamp + rawBody)` en hexadecimal |
+
+En `GET`, el cuerpo firmado es la cadena vacía. En `POST`, el cuerpo JSON se serializa con claves ordenadas para que la firma coincida con los bytes enviados.
 
 ## Errores
 
@@ -73,36 +105,31 @@ try {
   await client.getPaymentOrder('...');
 } catch (error) {
   if (error instanceof HanixBusinessError) {
-    console.error(error.status, error.message);
+    // 4xx / 5xx de la API (error.status, error.message, error.body)
+  } else if (error instanceof HanixBusinessNetworkError) {
+    // Timeout o fallo de red (error.cause)
+  } else if (error instanceof HanixBusinessConfigError) {
+    // merchantId o apiKey inválidos al crear el cliente
   }
 }
 ```
 
-## Desarrollo local
+| Clase | Cuándo |
+|-------|--------|
+| `HanixBusinessError` | Respuesta HTTP no exitosa de Hanix |
+| `HanixBusinessNetworkError` | Timeout, red o `fetch` no disponible |
+| `HanixBusinessConfigError` | Opciones inválidas del cliente |
 
-Instala y verifica desde `sdks/hanix-business` (paquete aislado del monorepo):
+## Buenas prácticas
 
-```bash
-cd sdks/hanix-business
-pnpm install
-pnpm verify
-```
+- Guarda `apiKey` en variables de entorno o un gestor de secretos; no la subas al repositorio.
+- La `apiKey` nunca viaja en cabeceras ni en el cuerpo; solo se usa para firmar.
+- Usa `merchant_reference` único por orden para evitar conflictos (409).
 
-### Política pnpm (cadena de suministro)
+## Utilidades exportadas
 
-Igual que el repo Hanix (`pnpm-workspace.yaml` en esta carpeta):
+Para integraciones avanzadas o pruebas manuales:
 
-- Versiones con al menos **7 días** en el registro (`minimumReleaseAge`).
-- `trustPolicy: no-downgrade` y sin dependencias exóticas en subdeps.
-- **`strictDepBuilds`**: ningún paquete ejecuta scripts de instalación/postinstall; no hay `allowBuilds` porque las deps (TypeScript, `@types/node`) no lo requieren.
-- Build con `tsc`; tests con `node:test` (compilan a `.test-dist/`, sin `esbuild`/`vitest`).
-
-Parches urgentes: `pnpm audit --fix=update` o exclusiones puntuales en `minimumReleaseAgeExclude`.
-
-## Publicar en npm
-
-```bash
-npm publish
-```
-
-Ajusta `name`, `repository` y versión en `package.json` antes de publicar.
+- `HANIX_BUSINESS_API_BASE_URL` — URL base de la API
+- `stableStringify`, `signBusinessPayload`, `buildBusinessAuthHeaders`, `verifyBusinessPayload`
+- Constantes de cabeceras: `BUSINESS_MERCHANT_ID_HEADER`, `BUSINESS_TIMESTAMP_HEADER`, `BUSINESS_SIGNATURE_HEADER`
