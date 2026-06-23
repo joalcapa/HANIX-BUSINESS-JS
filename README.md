@@ -1,6 +1,6 @@
 # @hanix.io/business
 
-SDK oficial de Node.js para la **Hanix Business API**: órdenes de pago, métodos PSP y catálogo (productos y categorías) con autenticación HMAC-SHA256.
+SDK oficial de Node.js para la **Hanix Business API**: órdenes de pago, checkout, pedidos de venta, envíos, catálogo (merchant y storefront), webhooks y métodos PSP con autenticación HMAC-SHA256.
 
 ## Instalación
 
@@ -86,7 +86,75 @@ Lista métodos PSP del comercio agrupados por PSP (`GET /business/merchant-payme
 
 Devuelve un array de `MerchantPspGroup` con `pspId`, `pspName`, `methods` (cada uno con `pspMethodId`, `countryId`, `currencyId`, códigos ISO, `isActive`) y `credentials` descifradas por PSP, o `null`.
 
-## Catálogo (`/business/merchant-catalog`)
+### `cancelBusinessPaymentOrder(paymentOrderId, input?)`
+
+Cancela una orden de pago (`POST /business/payment-orders/:id/cancel`).
+
+### `getBusinessPaymentOrderCheckout(paymentOrderId)`
+
+Vista enriquecida para UI de checkout (`GET /business/payment-orders/:id/checkout`).
+
+### `getBusinessPaymentOrderCheckoutByPublicToken(publicToken)`
+
+Vista de checkout por `public_token` (`GET /business/payment-orders/by-public-token/:token/checkout`).
+
+### `listBusinessCheckoutPspMethods(params)`
+
+Métodos PSP para formulario de checkout, sin credenciales (`GET /business/checkout/psp-methods`). Requiere `country_id` y `currency_id`.
+
+## Checkout y pedidos (`/business/cart`, `/business/sales-orders`)
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `quoteBusinessCart(input)` | `POST /business/cart/quote` |
+| `createBusinessSalesOrder(input)` | `POST /business/sales-orders` |
+| `listBusinessSalesOrders(params?)` | `GET /business/sales-orders` |
+| `getBusinessSalesOrder(salesOrderId)` | `GET /business/sales-orders/:id` |
+| `payBusinessSalesOrder(salesOrderId, input?)` | `POST /business/sales-orders/:id/pay` |
+| `getBusinessSalesOrderTracking(salesOrderId)` | `GET /business/sales-orders/:id/tracking` |
+| `getBusinessSalesOrderInvoice(salesOrderId)` | `GET /business/sales-orders/:id/invoice` |
+| `cancelBusinessSalesOrder(salesOrderId)` | `POST /business/sales-orders/:id/cancel` |
+| `changeBusinessSalesOrderFulfillment(salesOrderId, input)` | `PATCH /business/sales-orders/:id/fulfillment` |
+| `refundBusinessSalesOrder(salesOrderId)` | `POST /business/sales-orders/:id/refund` |
+
+## Referencia, tienda y webhooks
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `listBusinessCountries()` | `GET /business/countries` |
+| `listBusinessCurrencies()` | `GET /business/currencies` |
+| `getBusinessStoreSettings()` | `GET /business/store/settings` |
+| `getBusinessWebhookSettings()` | `GET /business/webhooks/settings` |
+| `updateBusinessWebhookSettings(input)` | `PUT /business/webhooks/settings` |
+
+## Envíos (`/business/shipping`)
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `getBusinessShippingSettings()` | `GET /settings` |
+| `updateBusinessShippingSettings(input)` | `PUT /settings` |
+| `listBusinessShippingZones()` | `GET /zones` |
+| `createBusinessShippingZone(input)` | `POST /zones` |
+| `updateBusinessShippingZone(zoneId, input)` | `PUT /zones/:id` |
+| `deleteBusinessShippingZone(zoneId)` | `DELETE /zones/:id` |
+| `createBusinessShippingRate(zoneId, input)` | `POST /zones/:id/rates` |
+| `updateBusinessShippingRate(zoneId, rateId, input)` | `PUT /zones/:id/rates/:rateId` |
+| `deleteBusinessShippingRate(zoneId, rateId)` | `DELETE /zones/:id/rates/:rateId` |
+| `listBusinessShippingPackageProfiles()` | `GET /package-profiles` |
+| `createBusinessShippingPackageProfile(input)` | `POST /package-profiles` |
+| `updateBusinessShippingPackageProfile(profileId, input)` | `PUT /package-profiles/:id` |
+| `deleteBusinessShippingPackageProfile(profileId)` | `DELETE /package-profiles/:id` |
+
+## Catálogo storefront (`/business/catalog`)
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `searchBusinessCatalogProducts(params?)` | `GET /products/search` |
+| `getBusinessCatalogProductSearchFacets(params?)` | `GET /products/search/facets` |
+| `getBusinessCatalogProductBySlug(slug)` | `GET /products/by-slug/:slug` |
+| `listBusinessCatalogCategories(params?)` | `GET /categories` |
+
+## Catálogo merchant (`/business/merchant-catalog`)
 
 Todos los métodos usan la misma autenticación HMAC. Los cuerpos de solicitud usan **camelCase**; las respuestas usan **snake_case** (como la API admin).
 

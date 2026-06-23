@@ -3,17 +3,35 @@ import type {
   PaymentOrderStatus,
 } from './payment-order.js';
 
+export type CreatePaymentOrderLineInput = {
+  variant_id: string;
+  quantity: number;
+};
+
 export type CreatePaymentOrderInput = {
   merchant_reference: string;
-  amount_in_cents: number;
-  currency_id: string;
   country_id: string;
+  amount_in_cents?: number;
+  currency_id?: string;
+  items?: CreatePaymentOrderLineInput[];
+  shipping_in_cents?: string;
+  tax_in_cents?: string;
+  discount_in_cents?: string;
   description?: string;
   customer_email?: string;
   success_url?: string;
   cancel_url?: string;
   expires_at?: string;
   metadata?: Record<string, unknown>;
+};
+
+export type CancelBusinessPaymentOrderInput = {
+  description?: string;
+};
+
+export type ListBusinessCheckoutPspMethodsParams = {
+  currency_id: string;
+  country_id: string;
 };
 
 export type ListPaymentOrdersParams = {

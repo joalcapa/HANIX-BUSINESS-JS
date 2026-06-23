@@ -27,3 +27,39 @@ export type PaymentAttemptWithCheckout = {
   attempt: import('./payment-order.js').PaymentAttempt;
   checkout: PaymentCheckoutPayload;
 };
+
+export type BusinessCheckoutPspMethodField = {
+  field_key: string;
+  label: string;
+  kind: string;
+  is_required: boolean;
+  description: string | null;
+  display_order: number;
+  options: unknown[] | null;
+  validation: unknown | null;
+  default_value: string | null;
+};
+
+export type BusinessCheckoutPspMethod = {
+  id: string;
+  psp_method_id: string;
+  payment_method_name: string;
+  country_iso: string;
+  currency_iso: string;
+  required_fields: BusinessCheckoutPspMethodField[];
+};
+
+export type BusinessCheckoutPspMethodGroup = {
+  psp_id: string;
+  psp_name: string;
+  methods: BusinessCheckoutPspMethod[];
+};
+
+export type ListBusinessCheckoutPspMethodsResponse = {
+  payment_methods: BusinessCheckoutPspMethodGroup[];
+  psp_checkout_context: Record<string, unknown>;
+  wompi_legal_documents: Record<string, unknown> | null;
+};
+
+/** Vista enriquecida de orden de pago para UI de checkout. */
+export type BusinessPaymentOrderCheckout = Record<string, unknown>;

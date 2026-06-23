@@ -9,11 +9,13 @@ import type {
   PaymentAttempt,
   PaymentOrder,
 } from './types/payment-order.js';
-import type { PaymentAttemptWithCheckout } from './types/checkout.js';
+import type { PaymentAttemptWithCheckout, BusinessPaymentOrderCheckout, ListBusinessCheckoutPspMethodsResponse } from './types/checkout.js';
 import type { MerchantPspGroup } from './types/merchant-payment-settings.js';
 import type {
   CreatePaymentAttemptInput,
+  CancelBusinessPaymentOrderInput,
   CreatePaymentOrderInput,
+  ListBusinessCheckoutPspMethodsParams,
   ListPaymentOrderAttemptsParams,
   ListPaymentOrdersParams,
 } from './types/requests.js';
@@ -44,8 +46,53 @@ import type {
   UpsertCatalogCategoryInput,
   UpsertCatalogVariantInput,
 } from './types/catalog-requests.js';
+import type {
+  QuoteBusinessCartInput,
+  QuoteBusinessCartResponse,
+  CreateBusinessSalesOrderInput,
+  BusinessSalesOrder,
+  ListBusinessSalesOrdersParams,
+  ListBusinessSalesOrdersResponse,
+  PayBusinessSalesOrderInput,
+  PayBusinessSalesOrderResponse,
+  BusinessSalesOrderTracking,
+  ChangeBusinessSalesOrderFulfillmentInput,
+  ListBusinessCountriesResponse,
+  ListBusinessCurrenciesResponse,
+  BusinessStoreSettings,
+  BusinessWebhookSettings,
+  UpdateBusinessWebhookSettingsInput,
+} from './types/business-checkout.js';
+import type {
+  ShippingSettings,
+  UpdateShippingSettingsInput,
+  ListShippingZonesResponse,
+  UpsertShippingZoneInput,
+  ShippingZone,
+  UpsertShippingRateInput,
+  ShippingRate,
+  ListPackageProfilesResponse,
+  UpsertPackageProfileInput,
+  PackageProfile,
+} from './types/business-shipping.js';
+import type {
+  SearchBusinessCatalogProductsParams,
+  SearchBusinessCatalogProductsResponse,
+  BusinessCatalogProductSearchFacetsResponse,
+  PublicCatalogProduct,
+  ListBusinessCatalogCategoriesParams,
+  ListBusinessCatalogCategoriesResponse,
+} from './types/storefront-catalog.js';
 
 const PAYMENT_ORDERS_PATH = '/business/payment-orders';
+const CHECKOUT_PATH = '/business/checkout';
+const CART_PATH = '/business/cart';
+const SALES_ORDERS_PATH = '/business/sales-orders';
+const REFERENCE_PATH = '/business';
+const STORE_PATH = '/business/store';
+const WEBHOOKS_PATH = '/business/webhooks';
+const SHIPPING_PATH = '/business/shipping';
+const CATALOG_STOREFRONT_PATH = '/business/catalog';
 const MERCHANT_PAYMENT_SETTINGS_PSP_METHODS_PATH =
   '/business/merchant-payment-settings/psp-methods';
 const MERCHANT_CATALOG_PATH = '/business/merchant-catalog';
@@ -151,6 +198,367 @@ export class HanixBusinessClient {
     return this.request<Paginated<PaymentAttempt>>(
       'GET',
       `${PAYMENT_ORDERS_PATH}/${encodeURIComponent(paymentOrderId)}/attempts`,
+      { query: params as Record<string, string | number | undefined> },
+    );
+  }
+
+  /** Cancela una orden de pago del comercio. */
+  cancelBusinessPaymentOrder(
+    paymentOrderId: string,
+    input: CancelBusinessPaymentOrderInput = {},
+  ): Promise<PaymentOrder> {
+    const rawBody = stableStringify(input);
+    return this.request<PaymentOrder>(
+      'POST',
+      `${PAYMENT_ORDERS_PATH}/${encodeURIComponent(paymentOrderId)}/cancel`,
+      { body: rawBody },
+    );
+  }
+
+  /** Vista enriquecida de orden de pago para UI de checkout. */
+  getBusinessPaymentOrderCheckout(
+    paymentOrderId: string,
+  ): Promise<BusinessPaymentOrderCheckout> {
+    return this.request<BusinessPaymentOrderCheckout>(
+      'GET',
+      `${PAYMENT_ORDERS_PATH}/${encodeURIComponent(paymentOrderId)}/checkout`,
+    );
+  }
+
+  /** Vista enriquecida de checkout por public_token. */
+  getBusinessPaymentOrderCheckoutByPublicToken(
+    publicToken: string,
+  ): Promise<BusinessPaymentOrderCheckout> {
+    return this.request<BusinessPaymentOrderCheckout>(
+      'GET',
+      `${PAYMENT_ORDERS_PATH}/by-public-token/${encodeURIComponent(publicToken)}/checkout`,
+    );
+  }
+
+  /**
+   * Métodos PSP para formulario de checkout (sin credenciales).
+   * No confundir con {@link listMerchantPspMethods}.
+   */
+  listBusinessCheckoutPspMethods(
+    params: ListBusinessCheckoutPspMethodsParams,
+  ): Promise<ListBusinessCheckoutPspMethodsResponse> {
+    return this.request<ListBusinessCheckoutPspMethodsResponse>(
+      'GET',
+      `${CHECKOUT_PATH}/psp-methods`,
+      { query: params as Record<string, string | number | undefined> },
+    );
+  }
+
+  /** Cotiza un carrito sin persistir. */
+  quoteBusinessCart(input: QuoteBusinessCartInput): Promise<QuoteBusinessCartResponse> {
+    const rawBody = stableStringify(input);
+    return this.request<QuoteBusinessCartResponse>('POST', `${CART_PATH}/quote`, {
+      body: rawBody,
+    });
+  }
+
+  /** Crea un pedido de venta. */
+  createBusinessSalesOrder(
+    input: CreateBusinessSalesOrderInput,
+  ): Promise<BusinessSalesOrder> {
+    const rawBody = stableStringify(input);
+    return this.request<BusinessSalesOrder>('POST', SALES_ORDERS_PATH, {
+      body: rawBody,
+    });
+  }
+
+  /** Lista pedidos de venta del comercio. */
+  listBusinessSalesOrders(
+    params: ListBusinessSalesOrdersParams = {},
+  ): Promise<ListBusinessSalesOrdersResponse> {
+    return this.request<ListBusinessSalesOrdersResponse>(
+      'GET',
+      SALES_ORDERS_PATH,
+      { query: params as Record<string, string | number | undefined> },
+    );
+  }
+
+  /** Obtiene un pedido de venta por id. */
+  getBusinessSalesOrder(salesOrderId: string): Promise<BusinessSalesOrder> {
+    return this.request<BusinessSalesOrder>(
+      'GET',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}`,
+    );
+  }
+
+  /** Crea o reutiliza una orden de pago para un pedido. */
+  payBusinessSalesOrder(
+    salesOrderId: string,
+    input: PayBusinessSalesOrderInput = {},
+  ): Promise<PayBusinessSalesOrderResponse> {
+    const rawBody = stableStringify(input);
+    return this.request<PayBusinessSalesOrderResponse>(
+      'POST',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/pay`,
+      { body: rawBody },
+    );
+  }
+
+  /** Seguimiento de envío de un pedido. */
+  getBusinessSalesOrderTracking(
+    salesOrderId: string,
+  ): Promise<BusinessSalesOrderTracking> {
+    return this.request<BusinessSalesOrderTracking>(
+      'GET',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/tracking`,
+    );
+  }
+
+  /** Factura o comprobante de un pedido. */
+  getBusinessSalesOrderInvoice(salesOrderId: string): Promise<unknown> {
+    return this.request<unknown>(
+      'GET',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/invoice`,
+    );
+  }
+
+  /** Cancela un pedido de venta. */
+  cancelBusinessSalesOrder(salesOrderId: string): Promise<BusinessSalesOrder> {
+    return this.request<BusinessSalesOrder>(
+      'POST',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/cancel`,
+      { body: stableStringify({}) },
+    );
+  }
+
+  /** Actualiza fulfillment de un pedido. */
+  changeBusinessSalesOrderFulfillment(
+    salesOrderId: string,
+    input: ChangeBusinessSalesOrderFulfillmentInput,
+  ): Promise<BusinessSalesOrder> {
+    const rawBody = stableStringify(input);
+    return this.request<BusinessSalesOrder>(
+      'PATCH',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/fulfillment`,
+      { body: rawBody },
+    );
+  }
+
+  /** Reembolsa un pedido de venta. */
+  refundBusinessSalesOrder(salesOrderId: string): Promise<BusinessSalesOrder> {
+    return this.request<BusinessSalesOrder>(
+      'POST',
+      `${SALES_ORDERS_PATH}/${encodeURIComponent(salesOrderId)}/refund`,
+      { body: stableStringify({}) },
+    );
+  }
+
+  /** Países activos del sistema. */
+  listBusinessCountries(): Promise<ListBusinessCountriesResponse> {
+    return this.request<ListBusinessCountriesResponse>(
+      'GET',
+      `${REFERENCE_PATH}/countries`,
+    );
+  }
+
+  /** Monedas del sistema. */
+  listBusinessCurrencies(): Promise<ListBusinessCurrenciesResponse> {
+    return this.request<ListBusinessCurrenciesResponse>(
+      'GET',
+      `${REFERENCE_PATH}/currencies`,
+    );
+  }
+
+  /** Configuración de tienda y checkout. */
+  getBusinessStoreSettings(): Promise<BusinessStoreSettings> {
+    return this.request<BusinessStoreSettings>(
+      'GET',
+      `${STORE_PATH}/settings`,
+    );
+  }
+
+  /** URL de webhook configurada. */
+  getBusinessWebhookSettings(): Promise<BusinessWebhookSettings> {
+    return this.request<BusinessWebhookSettings>(
+      'GET',
+      `${WEBHOOKS_PATH}/settings`,
+    );
+  }
+
+  /** Actualiza la URL de webhook del comercio. */
+  updateBusinessWebhookSettings(
+    input: UpdateBusinessWebhookSettingsInput,
+  ): Promise<BusinessWebhookSettings> {
+    const rawBody = stableStringify(input);
+    return this.request<BusinessWebhookSettings>(
+      'PUT',
+      `${WEBHOOKS_PATH}/settings`,
+      { body: rawBody },
+    );
+  }
+
+  /** Configuración de envíos del comercio. */
+  getBusinessShippingSettings(): Promise<ShippingSettings> {
+    return this.request<ShippingSettings>('GET', `${SHIPPING_PATH}/settings`);
+  }
+
+  /** Actualiza configuración de envíos. */
+  updateBusinessShippingSettings(
+    input: UpdateShippingSettingsInput,
+  ): Promise<ShippingSettings> {
+    const rawBody = stableStringify(input);
+    return this.request<ShippingSettings>('PUT', `${SHIPPING_PATH}/settings`, {
+      body: rawBody,
+    });
+  }
+
+  /** Lista zonas de envío con tarifas. */
+  listBusinessShippingZones(): Promise<ListShippingZonesResponse> {
+    return this.request<ListShippingZonesResponse>(
+      'GET',
+      `${SHIPPING_PATH}/zones`,
+    );
+  }
+
+  /** Crea una zona de envío. */
+  createBusinessShippingZone(
+    input: UpsertShippingZoneInput,
+  ): Promise<ShippingZone> {
+    const rawBody = stableStringify(input);
+    return this.request<ShippingZone>('POST', `${SHIPPING_PATH}/zones`, {
+      body: rawBody,
+    });
+  }
+
+  /** Actualiza una zona de envío. */
+  updateBusinessShippingZone(
+    zoneId: string,
+    input: UpsertShippingZoneInput,
+  ): Promise<ShippingZone> {
+    const rawBody = stableStringify(input);
+    return this.request<ShippingZone>(
+      'PUT',
+      `${SHIPPING_PATH}/zones/${encodeURIComponent(zoneId)}`,
+      { body: rawBody },
+    );
+  }
+
+  /** Elimina una zona de envío. */
+  async deleteBusinessShippingZone(zoneId: string): Promise<void> {
+    await this.request<null>(
+      'DELETE',
+      `${SHIPPING_PATH}/zones/${encodeURIComponent(zoneId)}`,
+    );
+  }
+
+  /** Crea una tarifa de envío en una zona. */
+  createBusinessShippingRate(
+    zoneId: string,
+    input: UpsertShippingRateInput,
+  ): Promise<ShippingRate> {
+    const rawBody = stableStringify(input);
+    return this.request<ShippingRate>(
+      'POST',
+      `${SHIPPING_PATH}/zones/${encodeURIComponent(zoneId)}/rates`,
+      { body: rawBody },
+    );
+  }
+
+  /** Actualiza una tarifa de envío. */
+  updateBusinessShippingRate(
+    zoneId: string,
+    rateId: string,
+    input: UpsertShippingRateInput,
+  ): Promise<ShippingRate> {
+    const rawBody = stableStringify(input);
+    return this.request<ShippingRate>(
+      'PUT',
+      `${SHIPPING_PATH}/zones/${encodeURIComponent(zoneId)}/rates/${encodeURIComponent(rateId)}`,
+      { body: rawBody },
+    );
+  }
+
+  /** Elimina una tarifa de envío. */
+  async deleteBusinessShippingRate(zoneId: string, rateId: string): Promise<void> {
+    await this.request<null>(
+      'DELETE',
+      `${SHIPPING_PATH}/zones/${encodeURIComponent(zoneId)}/rates/${encodeURIComponent(rateId)}`,
+    );
+  }
+
+  /** Lista perfiles de empaque. */
+  listBusinessShippingPackageProfiles(): Promise<ListPackageProfilesResponse> {
+    return this.request<ListPackageProfilesResponse>(
+      'GET',
+      `${SHIPPING_PATH}/package-profiles`,
+    );
+  }
+
+  /** Crea un perfil de empaque. */
+  createBusinessShippingPackageProfile(
+    input: UpsertPackageProfileInput,
+  ): Promise<PackageProfile> {
+    const rawBody = stableStringify(input);
+    return this.request<PackageProfile>(
+      'POST',
+      `${SHIPPING_PATH}/package-profiles`,
+      { body: rawBody },
+    );
+  }
+
+  /** Actualiza un perfil de empaque. */
+  updateBusinessShippingPackageProfile(
+    profileId: string,
+    input: UpsertPackageProfileInput,
+  ): Promise<PackageProfile> {
+    const rawBody = stableStringify(input);
+    return this.request<PackageProfile>(
+      'PUT',
+      `${SHIPPING_PATH}/package-profiles/${encodeURIComponent(profileId)}`,
+      { body: rawBody },
+    );
+  }
+
+  /** Elimina un perfil de empaque. */
+  async deleteBusinessShippingPackageProfile(profileId: string): Promise<void> {
+    await this.request<null>(
+      'DELETE',
+      `${SHIPPING_PATH}/package-profiles/${encodeURIComponent(profileId)}`,
+    );
+  }
+
+  /** Búsqueda de productos públicos del catálogo storefront. */
+  searchBusinessCatalogProducts(
+    params: SearchBusinessCatalogProductsParams = {},
+  ): Promise<SearchBusinessCatalogProductsResponse> {
+    return this.request<SearchBusinessCatalogProductsResponse>(
+      'GET',
+      `${CATALOG_STOREFRONT_PATH}/products/search`,
+      { query: params as Record<string, string | number | undefined> },
+    );
+  }
+
+  /** Facetas de búsqueda de productos públicos. */
+  getBusinessCatalogProductSearchFacets(
+    params: SearchBusinessCatalogProductsParams = {},
+  ): Promise<BusinessCatalogProductSearchFacetsResponse> {
+    return this.request<BusinessCatalogProductSearchFacetsResponse>(
+      'GET',
+      `${CATALOG_STOREFRONT_PATH}/products/search/facets`,
+      { query: params as Record<string, string | number | undefined> },
+    );
+  }
+
+  /** Detalle de producto público por slug. */
+  getBusinessCatalogProductBySlug(slug: string): Promise<PublicCatalogProduct> {
+    return this.request<PublicCatalogProduct>(
+      'GET',
+      `${CATALOG_STOREFRONT_PATH}/products/by-slug/${encodeURIComponent(slug)}`,
+    );
+  }
+
+  /** Listado público de categorías del catálogo storefront. */
+  listBusinessCatalogCategories(
+    params: ListBusinessCatalogCategoriesParams = {},
+  ): Promise<ListBusinessCatalogCategoriesResponse> {
+    return this.request<ListBusinessCatalogCategoriesResponse>(
+      'GET',
+      `${CATALOG_STOREFRONT_PATH}/categories`,
       { query: params as Record<string, string | number | undefined> },
     );
   }

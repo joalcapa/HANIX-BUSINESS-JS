@@ -330,6 +330,145 @@ describe('HanixBusinessClient catálogo', () => {
   });
 });
 
+describe('HanixBusinessClient checkout y post-venta', () => {
+  it('cancelBusinessPaymentOrder POST en /:id/cancel', async () => {
+    const orderId = '00000000-0000-4000-8000-000000000060';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ id: orderId, status: 'cancelled' }),
+    );
+    await clientWith(fetchMock).cancelBusinessPaymentOrder(orderId, {
+      description: 'cliente desistió',
+    });
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'POST');
+    assert.equal(
+      new URL(url).pathname,
+      `/api/v1/business/payment-orders/${orderId}/cancel`,
+    );
+    assert.match(init.body as string, /"description":"cliente desistió"/);
+  });
+
+  it('quoteBusinessCart POST en /business/cart/quote', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ items: [], subtotal_in_cents: 0 }),
+    );
+    await clientWith(fetchMock).quoteBusinessCart({
+      items: [{ variant_id: '00000000-0000-4000-8000-000000000070', quantity: 2 }],
+    });
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'POST');
+    assert.equal(new URL(url).pathname, '/api/v1/business/cart/quote');
+  });
+
+  it('listBusinessSalesOrders GET con filtros', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ items: [], pagination: { page: 1, limit: 20, total: 0, total_pages: 0 } }),
+    );
+    await clientWith(fetchMock).listBusinessSalesOrders({
+      status: 'pending_payment',
+      page: 1,
+    });
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, '/api/v1/business/sales-orders');
+    assert.equal(parsed.searchParams.get('status'), 'pending_payment');
+  });
+
+  it('changeBusinessSalesOrderFulfillment PATCH en /:id/fulfillment', async () => {
+    const salesOrderId = '00000000-0000-4000-8000-000000000080';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ id: salesOrderId, fulfillment_status: 'shipped' }),
+    );
+    await clientWith(fetchMock).changeBusinessSalesOrderFulfillment(salesOrderId, {
+      status: 'shipped',
+      tracking_number: 'TRACK-1',
+    });
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'PATCH');
+    assert.equal(
+      new URL(url).pathname,
+      `/api/v1/business/sales-orders/${salesOrderId}/fulfillment`,
+    );
+  });
+
+  it('listBusinessCheckoutPspMethods GET en /business/checkout/psp-methods', async () => {
+    const countryId = '00000000-0000-4000-8000-000000000002';
+    const currencyId = '00000000-0000-4000-8000-000000000001';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ groups: [] }),
+    );
+    await clientWith(fetchMock).listBusinessCheckoutPspMethods({
+      country_id: countryId,
+      currency_id: currencyId,
+    });
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, '/api/v1/business/checkout/psp-methods');
+    assert.equal(parsed.searchParams.get('country_id'), countryId);
+    assert.equal(parsed.searchParams.get('currency_id'), currencyId);
+  });
+});
+
+describe('HanixBusinessClient envíos y catálogo storefront', () => {
+  it('listBusinessShippingZones GET en /business/shipping/zones', async () => {
+    const fetchMock = createFetchMock(() => jsonResponse({ zones: [] }));
+    await clientWith(fetchMock).listBusinessShippingZones();
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    assert.equal(
+      new URL(url).pathname,
+      '/api/v1/business/shipping/zones',
+    );
+  });
+
+  it('deleteBusinessShippingZone DELETE devuelve void en 204', async () => {
+    const zoneId = '00000000-0000-4000-8000-000000000090';
+    const fetchMock = createFetchMock(() => new Response(null, { status: 204 }));
+    await clientWith(fetchMock).deleteBusinessShippingZone(zoneId);
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'DELETE');
+    assert.equal(
+      new URL(url).pathname,
+      `/api/v1/business/shipping/zones/${zoneId}`,
+    );
+  });
+
+  it('searchBusinessCatalogProducts GET en /business/catalog/products/search', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ items: [], total: 0, page: 1, limit: 20 }),
+    );
+    await clientWith(fetchMock).searchBusinessCatalogProducts({ q: 'camiseta' });
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    const parsed = new URL(url);
+    assert.equal(
+      parsed.pathname,
+      '/api/v1/business/catalog/products/search',
+    );
+    assert.equal(parsed.searchParams.get('q'), 'camiseta');
+  });
+
+  it('getBusinessCatalogProductBySlug codifica el slug', async () => {
+    const fetchMock = createFetchMock(() => jsonResponse({ slug: 'camiseta/roja' }));
+    await clientWith(fetchMock).getBusinessCatalogProductBySlug('camiseta/roja');
+    const [url] = fetchMock.mock.calls[0]!.arguments as [string];
+    assert.equal(
+      new URL(url).pathname,
+      '/api/v1/business/catalog/products/by-slug/camiseta%2Froja',
+    );
+  });
+});
+
 describe('HanixBusinessClient opciones avanzadas', () => {
   it('propaga userAgent y timeoutMs a signedRequest', async () => {
     const fetchMock = createFetchMock(() => jsonResponse(null));
