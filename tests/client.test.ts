@@ -246,6 +246,90 @@ describe('HanixBusinessClient.listPaymentOrderAttempts', () => {
   });
 });
 
+describe('HanixBusinessClient catálogo', () => {
+  it('listCatalogProducts GET con filtros', async () => {
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ items: [], total: 0, page: 1, limit: 20 }),
+    );
+    await clientWith(fetchMock).listCatalogProducts({
+      status: 'active',
+      q: 'camiseta',
+      page: 2,
+      inStock: true,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'GET');
+    const parsed = new URL(url);
+    assert.equal(
+      parsed.pathname,
+      '/api/v1/business/merchant-catalog/products',
+    );
+    assert.equal(parsed.searchParams.get('status'), 'active');
+    assert.equal(parsed.searchParams.get('q'), 'camiseta');
+    assert.equal(parsed.searchParams.get('page'), '2');
+    assert.equal(parsed.searchParams.get('inStock'), 'true');
+  });
+
+  it('createCatalogProduct POST con cuerpo estable y firma HMAC', async () => {
+    const productId = '00000000-0000-4000-8000-000000000030';
+    const currencyId = '00000000-0000-4000-8000-000000000031';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ id: productId, name: 'Camiseta' }, 201),
+    );
+    await clientWith(fetchMock).createCatalogProduct({
+      id: productId,
+      name: 'Camiseta',
+      currencyId,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(url, `${BASE_URL}/business/merchant-catalog/products`);
+    assert.equal(init.method, 'POST');
+    const body = init.body as string;
+    assert.match(body, /"currencyId"/);
+    const headers = init.headers as Record<string, string>;
+    assert.equal(
+      headers['business-signature'],
+      signBusinessPayload(API_KEY, headers['business-timestamp']!, body),
+    );
+  });
+
+  it('upsertCatalogCategories PUT en /categories/bulk', async () => {
+    const categoryId = '00000000-0000-4000-8000-000000000040';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ categories: [{ id: categoryId, name: 'Ropa' }] }),
+    );
+    await clientWith(fetchMock).upsertCatalogCategories([
+      { id: categoryId, name: 'Ropa', sortOrder: 0, isActive: true },
+    ]);
+    const [url, init] = fetchMock.mock.calls[0]!.arguments as [
+      string,
+      RequestInit,
+    ];
+    assert.equal(init.method, 'PUT');
+    assert.equal(
+      new URL(url).pathname,
+      '/api/v1/business/merchant-catalog/categories/bulk',
+    );
+  });
+
+  it('deleteCatalogProducts DELETE con ids en el cuerpo', async () => {
+    const productId = '00000000-0000-4000-8000-000000000050';
+    const fetchMock = createFetchMock(() =>
+      jsonResponse({ deleted_count: 1 }),
+    );
+    await clientWith(fetchMock).deleteCatalogProducts([productId]);
+    const [, init] = fetchMock.mock.calls[0]!.arguments as [string, RequestInit];
+    assert.equal(init.method, 'DELETE');
+    assert.ok((init.body as string).includes(productId));
+  });
+});
+
 describe('HanixBusinessClient opciones avanzadas', () => {
   it('propaga userAgent y timeoutMs a signedRequest', async () => {
     const fetchMock = createFetchMock(() => jsonResponse(null));

@@ -12,7 +12,7 @@ export type SignedRequestOptions = {
   baseUrl: string;
   merchantId: string;
   apiKey: string;
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   query?: Record<string, string | number | undefined>;
   body?: string;

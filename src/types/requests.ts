@@ -30,6 +30,10 @@ export type ListPaymentOrdersParams = {
   sort?: 'created_at_asc' | 'created_at_desc';
 };
 
+export type CreatePaymentAttemptInput = {
+  merchant_psp_method_id: string;
+};
+
 export type ListPaymentOrderAttemptsParams = {
   status?: PaymentAttemptStatus;
   page?: number;

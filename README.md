@@ -1,6 +1,6 @@
 # @hanix.io/business
 
-SDK oficial de Node.js para la **Hanix Business API**: crear y consultar órdenes de pago con autenticación HMAC-SHA256.
+SDK oficial de Node.js para la **Hanix Business API**: órdenes de pago, métodos PSP y catálogo (productos y categorías) con autenticación HMAC-SHA256.
 
 ## Instalación
 
@@ -86,6 +86,81 @@ Lista métodos PSP del comercio agrupados por PSP (`GET /business/merchant-payme
 
 Devuelve un array de `MerchantPspGroup` con `pspId`, `pspName`, `methods` (cada uno con `pspMethodId`, `countryId`, `currencyId`, códigos ISO, `isActive`) y `credentials` descifradas por PSP, o `null`.
 
+## Catálogo (`/business/merchant-catalog`)
+
+Todos los métodos usan la misma autenticación HMAC. Los cuerpos de solicitud usan **camelCase**; las respuestas usan **snake_case** (como la API admin).
+
+### Categorías
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `listCatalogCategories()` | `GET /categories` |
+| `upsertCatalogCategories(categories)` | `PUT /categories/bulk` |
+| `deleteCatalogCategories(ids)` | `DELETE /categories/bulk` |
+| `requestCatalogCategoryImageDirectUploads(uploads)` | `POST /categories/images/direct-uploads` |
+| `registerCatalogCategoryImages(images)` | `PUT /categories/images/bulk` |
+| `deleteCatalogCategoryImages(ids)` | `DELETE /categories/images/bulk` |
+
+### Productos
+
+| Método del SDK | HTTP |
+|----------------|------|
+| `listCatalogCurrencies()` | `GET /currencies` |
+| `createCatalogProduct(input)` | `POST /products` |
+| `listCatalogProducts(params?)` | `GET /products` |
+| `getCatalogProduct(productId)` | `GET /products/:id` |
+| `updateCatalogProduct(productId, input)` | `PATCH /products/:id` |
+| `deleteCatalogProducts(ids)` | `DELETE /products/bulk` |
+| `updateCatalogProductVariant(productId, variantId, input)` | `PATCH /products/:id/variants/:variantId` |
+| `setCatalogVariantWarehouseStock(productId, variantId, qty)` | `PATCH .../warehouse-stock` |
+| `upsertCatalogVariants(variants)` | `PUT /variants/bulk` |
+| `deleteCatalogVariants(ids)` | `DELETE /variants/bulk` |
+| `requestCatalogImageDirectUploads(uploads)` | `POST /images/direct-uploads` |
+| `registerCatalogImages(images)` | `PUT /images/bulk` |
+| `deleteCatalogImages(ids)` | `DELETE /images/bulk` |
+| `adjustCatalogInventory(adjustments)` | `POST /inventory/adjustments/bulk` |
+
+### Ejemplo: crear producto e imagen
+
+```typescript
+const product = await client.createCatalogProduct({
+  id: crypto.randomUUID(),
+  name: 'Camiseta básica',
+  currencyId: process.env.HANIX_CURRENCY_ID!,
+  variants: [
+    {
+      id: crypto.randomUUID(),
+      sku: 'CAM-001',
+      priceInCents: 29900,
+      stockQuantity: 10,
+    },
+  ],
+});
+
+const { uploads } = await client.requestCatalogImageDirectUploads([
+  { clientReference: 'hero', productId: product.id },
+]);
+
+// Subir el archivo a uploads[0].upload_url (POST multipart a Cloudflare)
+await fetch(uploads[0]!.upload_url, {
+  method: 'POST',
+  body: (() => {
+    const form = new FormData();
+    form.append('file', file);
+    return form;
+  })(),
+});
+
+await client.registerCatalogImages([
+  {
+    id: crypto.randomUUID(),
+    productId: product.id,
+    cloudflareImageId: uploads[0]!.cloudflare_image_id,
+    isPrimary: true,
+  },
+]);
+```
+
 ## Autenticación
 
 Cada solicitud lleva estas cabeceras (generadas por el SDK):
@@ -96,7 +171,7 @@ Cada solicitud lleva estas cabeceras (generadas por el SDK):
 | `business-timestamp` | Unix en segundos |
 | `business-signature` | `HMAC-SHA256(apiKey, timestamp + rawBody)` en hexadecimal |
 
-En `GET`, el cuerpo firmado es la cadena vacía. En `POST`, el cuerpo JSON se serializa con claves ordenadas para que la firma coincida con los bytes enviados.
+En `GET`, el cuerpo firmado es la cadena vacía. En solicitudes con cuerpo (`POST`, `PUT`, `PATCH`, `DELETE`), el JSON se serializa con claves ordenadas para que la firma coincida con los bytes enviados.
 
 ## Errores
 

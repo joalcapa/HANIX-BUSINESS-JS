@@ -9,16 +9,46 @@ import type {
   PaymentAttempt,
   PaymentOrder,
 } from './types/payment-order.js';
+import type { PaymentAttemptWithCheckout } from './types/checkout.js';
 import type { MerchantPspGroup } from './types/merchant-payment-settings.js';
 import type {
+  CreatePaymentAttemptInput,
   CreatePaymentOrderInput,
   ListPaymentOrderAttemptsParams,
   ListPaymentOrdersParams,
 } from './types/requests.js';
+import type {
+  CatalogBulkDeleteResponse,
+  CatalogCategoriesResponse,
+  CatalogCategoryDirectUploadsResponse,
+  CatalogCategoryImagesBulkResponse,
+  CatalogCurrenciesResponse,
+  CatalogImagesBulkResponse,
+  CatalogInventoryAdjustResponse,
+  CatalogProduct,
+  CatalogProductDirectUploadsResponse,
+  CatalogProductsListResponse,
+  CatalogProductVariant,
+  CatalogVariantsBulkResponse,
+} from './types/merchant-catalog.js';
+import type {
+  CatalogCategoryDirectUploadRequestItem,
+  CatalogInventoryAdjustmentInput,
+  CatalogProductDirectUploadRequestItem,
+  CreateCatalogProductInput,
+  ListCatalogProductsParams,
+  RegisterCatalogCategoryImageInput,
+  RegisterCatalogProductImageInput,
+  UpdateCatalogProductInput,
+  UpdateCatalogProductVariantInput,
+  UpsertCatalogCategoryInput,
+  UpsertCatalogVariantInput,
+} from './types/catalog-requests.js';
 
 const PAYMENT_ORDERS_PATH = '/business/payment-orders';
 const MERCHANT_PAYMENT_SETTINGS_PSP_METHODS_PATH =
   '/business/merchant-payment-settings/psp-methods';
+const MERCHANT_CATALOG_PATH = '/business/merchant-catalog';
 
 /** URL base de la Hanix Business API (mismo valor que `merchants_business_api_url`). */
 export const HANIX_BUSINESS_API_BASE_URL =
@@ -100,6 +130,19 @@ export class HanixBusinessClient {
     );
   }
 
+  /** Crea un intento de pago y devuelve datos de checkout del PSP. */
+  createPaymentAttempt(
+    paymentOrderId: string,
+    input: CreatePaymentAttemptInput,
+  ): Promise<PaymentAttemptWithCheckout> {
+    const rawBody = stableStringify(input);
+    return this.request<PaymentAttemptWithCheckout>(
+      'POST',
+      `${PAYMENT_ORDERS_PATH}/${encodeURIComponent(paymentOrderId)}/attempts`,
+      { body: rawBody },
+    );
+  }
+
   /** Lista intentos de pago de una orden. */
   listPaymentOrderAttempts(
     paymentOrderId: string,
@@ -112,8 +155,224 @@ export class HanixBusinessClient {
     );
   }
 
+  /** Monedas disponibles para el catálogo del comercio. */
+  listCatalogCurrencies(): Promise<CatalogCurrenciesResponse> {
+    return this.request<CatalogCurrenciesResponse>(
+      'GET',
+      `${MERCHANT_CATALOG_PATH}/currencies`,
+    );
+  }
+
+  /** Lista categorías del catálogo. */
+  listCatalogCategories(): Promise<CatalogCategoriesResponse> {
+    return this.request<CatalogCategoriesResponse>(
+      'GET',
+      `${MERCHANT_CATALOG_PATH}/categories`,
+    );
+  }
+
+  /** Crea o actualiza categorías en lote. */
+  upsertCatalogCategories(
+    categories: UpsertCatalogCategoryInput[],
+  ): Promise<{ categories: CatalogCategoriesResponse['categories'] }> {
+    const rawBody = stableStringify({ categories });
+    return this.request('PUT', `${MERCHANT_CATALOG_PATH}/categories/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Elimina categorías en lote. */
+  deleteCatalogCategories(ids: string[]): Promise<CatalogBulkDeleteResponse> {
+    const rawBody = stableStringify({ ids });
+    return this.request('DELETE', `${MERCHANT_CATALOG_PATH}/categories/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Solicita URLs de subida directa para imágenes de categoría. */
+  requestCatalogCategoryImageDirectUploads(
+    uploads: CatalogCategoryDirectUploadRequestItem[],
+  ): Promise<CatalogCategoryDirectUploadsResponse> {
+    const rawBody = stableStringify({ uploads });
+    return this.request(
+      'POST',
+      `${MERCHANT_CATALOG_PATH}/categories/images/direct-uploads`,
+      { body: rawBody },
+    );
+  }
+
+  /** Registra imágenes de categoría ya subidas a Cloudflare. */
+  registerCatalogCategoryImages(
+    images: RegisterCatalogCategoryImageInput[],
+  ): Promise<CatalogCategoryImagesBulkResponse> {
+    const rawBody = stableStringify({ images });
+    return this.request(
+      'PUT',
+      `${MERCHANT_CATALOG_PATH}/categories/images/bulk`,
+      { body: rawBody },
+    );
+  }
+
+  /** Elimina imágenes de categorías en lote. */
+  deleteCatalogCategoryImages(ids: string[]): Promise<CatalogBulkDeleteResponse> {
+    const rawBody = stableStringify({ ids });
+    return this.request(
+      'DELETE',
+      `${MERCHANT_CATALOG_PATH}/categories/images/bulk`,
+      { body: rawBody },
+    );
+  }
+
+  /** Crea un producto en el catálogo. */
+  createCatalogProduct(
+    input: CreateCatalogProductInput,
+  ): Promise<CatalogProduct> {
+    const rawBody = stableStringify(input);
+    return this.request<CatalogProduct>(
+      'POST',
+      `${MERCHANT_CATALOG_PATH}/products`,
+      { body: rawBody },
+    );
+  }
+
+  /** Lista productos del catálogo. */
+  listCatalogProducts(
+    params: ListCatalogProductsParams = {},
+  ): Promise<CatalogProductsListResponse> {
+    const query: Record<string, string | number | undefined> = {};
+    if (params.status !== undefined) query.status = params.status;
+    if (params.categoryId !== undefined) query.categoryId = params.categoryId;
+    const search = params.q?.trim() || params.search?.trim();
+    if (search) query.q = search;
+    if (params.page !== undefined) query.page = params.page;
+    if (params.limit !== undefined) query.limit = params.limit;
+    if (params.inStock === true) query.inStock = 'true';
+    return this.request<CatalogProductsListResponse>(
+      'GET',
+      `${MERCHANT_CATALOG_PATH}/products`,
+      { query },
+    );
+  }
+
+  /** Obtiene un producto por id. */
+  getCatalogProduct(productId: string): Promise<CatalogProduct> {
+    return this.request<CatalogProduct>(
+      'GET',
+      `${MERCHANT_CATALOG_PATH}/products/${encodeURIComponent(productId)}`,
+    );
+  }
+
+  /** Actualiza un producto. */
+  updateCatalogProduct(
+    productId: string,
+    input: UpdateCatalogProductInput,
+  ): Promise<CatalogProduct> {
+    const rawBody = stableStringify(input);
+    return this.request<CatalogProduct>(
+      'PATCH',
+      `${MERCHANT_CATALOG_PATH}/products/${encodeURIComponent(productId)}`,
+      { body: rawBody },
+    );
+  }
+
+  /** Elimina productos en lote. */
+  deleteCatalogProducts(ids: string[]): Promise<CatalogBulkDeleteResponse> {
+    const rawBody = stableStringify({ ids });
+    return this.request('DELETE', `${MERCHANT_CATALOG_PATH}/products/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Actualiza una variante de producto. */
+  updateCatalogProductVariant(
+    productId: string,
+    variantId: string,
+    input: UpdateCatalogProductVariantInput,
+  ): Promise<CatalogProductVariant> {
+    const rawBody = stableStringify(input);
+    return this.request<CatalogProductVariant>(
+      'PATCH',
+      `${MERCHANT_CATALOG_PATH}/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
+      { body: rawBody },
+    );
+  }
+
+  /** Establece el stock en almacén de una variante. */
+  setCatalogVariantWarehouseStock(
+    productId: string,
+    variantId: string,
+    warehouseStockQuantity: number,
+  ): Promise<CatalogProductVariant> {
+    const rawBody = stableStringify({ warehouseStockQuantity });
+    return this.request<CatalogProductVariant>(
+      'PATCH',
+      `${MERCHANT_CATALOG_PATH}/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/warehouse-stock`,
+      { body: rawBody },
+    );
+  }
+
+  /** Crea o actualiza variantes en lote. */
+  upsertCatalogVariants(
+    variants: UpsertCatalogVariantInput[],
+  ): Promise<CatalogVariantsBulkResponse> {
+    const rawBody = stableStringify({ variants });
+    return this.request('PUT', `${MERCHANT_CATALOG_PATH}/variants/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Elimina variantes en lote. */
+  deleteCatalogVariants(ids: string[]): Promise<CatalogBulkDeleteResponse> {
+    const rawBody = stableStringify({ ids });
+    return this.request('DELETE', `${MERCHANT_CATALOG_PATH}/variants/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Solicita URLs de subida directa para imágenes de producto. */
+  requestCatalogImageDirectUploads(
+    uploads: CatalogProductDirectUploadRequestItem[],
+  ): Promise<CatalogProductDirectUploadsResponse> {
+    const rawBody = stableStringify({ uploads });
+    return this.request(
+      'POST',
+      `${MERCHANT_CATALOG_PATH}/images/direct-uploads`,
+      { body: rawBody },
+    );
+  }
+
+  /** Registra imágenes de producto ya subidas a Cloudflare. */
+  registerCatalogImages(
+    images: RegisterCatalogProductImageInput[],
+  ): Promise<CatalogImagesBulkResponse> {
+    const rawBody = stableStringify({ images });
+    return this.request('PUT', `${MERCHANT_CATALOG_PATH}/images/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Elimina imágenes de producto en lote. */
+  deleteCatalogImages(ids: string[]): Promise<CatalogBulkDeleteResponse> {
+    const rawBody = stableStringify({ ids });
+    return this.request('DELETE', `${MERCHANT_CATALOG_PATH}/images/bulk`, {
+      body: rawBody,
+    });
+  }
+
+  /** Ajusta inventario de variantes en lote. */
+  adjustCatalogInventory(
+    adjustments: CatalogInventoryAdjustmentInput[],
+  ): Promise<CatalogInventoryAdjustResponse> {
+    const rawBody = stableStringify({ adjustments });
+    return this.request(
+      'POST',
+      `${MERCHANT_CATALOG_PATH}/inventory/adjustments/bulk`,
+      { body: rawBody },
+    );
+  }
+
   private request<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     extra?: {
       body?: string;
